@@ -9,6 +9,9 @@ sources=$(cd "$1" && pwd) version=$2
 app=$sources/build/simulator/Build/Products/Release-iphonesimulator/SideStore.app conf=$sources/SideStore.conf
 mkdir -p "$3"; results=$(cd "$3" && pwd)
 id=com.SideStore.SideStore port=47152
+# The app copies its log to the system log. The official em_proxy fills that with complaints about its dead
+# socket, without a pause, until the whole simulator crawls
+export SIMCTL_CHILD_OS_ACTIVITY_MODE=disable
 clang -o "$tests/killsock" "$tests/killsock.c"
 
 device=$(xcrun simctl list devices | sed -n 's/^ *SideStore (\([0-9A-F-]*\)).*/\1/p' | head -1)
@@ -85,10 +88,11 @@ round() { # round <Device IP>
     sleep 2
   done
   echo "before sleeping: $outcome"
+  xcrun simctl io "$device" screenshot "$results/$version-${1:-empty}.png" > /dev/null 2>&1 || true
   sudo "$tests/sleep.sh" "$pid" "$conf"
   refresh
   report "woken up" "${1:-empty}" "$outcome"
-  xcrun simctl io "$device" screenshot "$results/$version-${1:-empty}.png" > /dev/null 2>&1 || true
+  kill -KILL "$pid" 2> /dev/null || true   # at once, for the same reason
   sudo "$tests/vpn.sh" down
 }
 

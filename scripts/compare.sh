@@ -31,7 +31,7 @@ describe "$2" "$work/new"
 echo "$(grep -c '^==' "$work/official.txt") files in the official IPA, $(grep -c '^==' "$work/new.txt") in the new one"
 diff -U 3 "$work/official.txt" "$work/new.txt" || true
 
-for text in 'auto refresh fix' 'the device did not answer within' 'EMP socket rebind error'; do
-  grep -raq "$text" "$work/new"
+for text in 'Version %@%@ + fix' 'There is no Wi-Fi, so no apps were refreshed' 'the device did not answer within' 'EMP socket rebind error'; do
+  grep -rFaq "$text" "$work/new" || { echo "Not in the new IPA: $text"; exit 1; }
 done
 echo "The patches are in the new IPA."

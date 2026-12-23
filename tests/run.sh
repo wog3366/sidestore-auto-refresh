@@ -16,9 +16,14 @@ swift_test() {
   swift "$@" --package-path "$minimuxer" $([ "$version" = patched ] && echo "-Xswiftc -DPATCHED")
 }
 
+# The official em_proxy complains about a dead socket without a pause
+without_flood() {
+  grep --line-buffered -v -e 'set UDP timeout.*}$' -e '^Rebinding to socket$'
+}
+
 run_test() {
   echo "::group::$version, $1, Device IP '$DEVICE_IP'"
-  swift_test test --skip-build --filter "AutoRefreshTests/$1" 2>&1 | tee -a "$log" || true
+  swift_test test --skip-build --filter "AutoRefreshTests/$1" 2>&1 | without_flood | tee -a "$log" || true
   echo "::endgroup::"
 }
 

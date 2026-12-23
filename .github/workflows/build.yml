@@ -32,7 +32,8 @@ jobs:
         working-directory: upstream/em_proxy
         run: |
           git apply --include='tests/*' ../../patches/em_proxy.patch
-          cargo test --test test_rebind 2>&1 | tee before.log || true
+          # It also complains about the dead socket without a pause, which would flood this log
+          cargo test --test test_rebind 2>&1 | grep -v -e 'set UDP timeout.*}$' -e '^Rebinding to socket$' | tee before.log || true
           grep "no answer after the socket died" before.log
       - name: With the patch, it answers again
         timeout-minutes: 10

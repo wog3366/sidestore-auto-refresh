@@ -3,9 +3,10 @@
 
 import AppIntents
 
-/// Runs the shortcut's action "Refresh All Apps": right after the launch with "-refreshAtLaunch YES", then
-/// each time a file called "refresh" appears in the Documents folder. With "-showSettings YES" it only shows
-/// the end of Settings, for a picture of the version there.
+/// Runs the shortcut's action "Refresh All Apps": right after the launch with "-refreshAtLaunch <number>", then
+/// each time a file called "refresh", with a number in it, appears in the Documents folder. The answers go to
+/// auto-refresh.txt there, with their numbers. With "-showSettings YES" it only shows the end of Settings, for
+/// a picture of the version there.
 enum AutoRefreshCheck {
     static func start() {
         if UserDefaults.standard.bool(forKey: "showSettings") {
@@ -13,16 +14,24 @@ enum AutoRefreshCheck {
             return
         }
         Task.detached {
-            if UserDefaults.standard.bool(forKey: "refreshAtLaunch") { await refresh() }
+            if let number = UserDefaults.standard.string(forKey: "refreshAtLaunch") { refresh(number) }
             let trigger = FileManager.default.documentsDirectory.appendingPathComponent("refresh")
             while true {
-                if (try? FileManager.default.removeItem(at: trigger)) != nil { await refresh() }
+                if let number = try? String(contentsOf: trigger, encoding: .utf8) {
+                    try? FileManager.default.removeItem(at: trigger)
+                    refresh(number.trimmingCharacters(in: .whitespacesAndNewlines))
+                }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
         }
     }
 
-    private static func refresh() async {
+    /// Each one on its own, as when the shortcut runs again while the last action still hangs
+    private static func refresh(_ number: String) {
+        Task.detached { await answer(number) }
+    }
+
+    private static func answer(_ number: String) async {
         guard #available(iOS 17.0, *) else { return }
         let start = Date()
         var outcome: String
@@ -32,7 +41,7 @@ enum AutoRefreshCheck {
             outcome = "error: " + error.localizedDescription
         }
         outcome = outcome.replacingOccurrences(of: "\n", with: " ")
-        let line = String(format: "%.1f s | ", Date().timeIntervalSince(start)) + outcome + "\n"
+        let line = number + String(format: " | %.1f s | ", Date().timeIntervalSince(start)) + outcome + "\n"
         let file = FileManager.default.documentsDirectory.appendingPathComponent("auto-refresh.txt")
         if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
         guard let handle = try? FileHandle(forWritingTo: file) else { return }

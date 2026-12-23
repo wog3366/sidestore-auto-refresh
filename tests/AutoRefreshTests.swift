@@ -46,6 +46,21 @@ final class AutoRefreshTests: XCTestCase {
         XCTAssertTrue(reachedDevice(result), "\(result)")
     }
 
+    /// The device was there a moment ago, but takes 0.7 seconds to answer the check before refreshing.
+    func testBusyMoment() async throws {
+        try await launchApp()
+        try await connectByHand()
+
+        try runScript("vpn.sh", "pause")
+        let start = Date()
+        async let check = isReady()
+        try await Task.sleep(nanoseconds: 700_000_000)
+        try runScript("vpn.sh", "resume")
+        let result = await check
+        report("busy for a moment", result, since: start)
+        XCTAssertTrue(reachedDevice(result), "\(result)")
+    }
+
     // MARK: - The same steps as in SideStore
 
     /// AppBootManager.startMinimuxer()
@@ -71,7 +86,12 @@ final class AutoRefreshTests: XCTestCase {
         _ = await minimuxer.core.waitForDevice(timeout: 12)
         #endif
         try await Task.sleep(nanoseconds: 1_000_000_000)
-        return await minimuxer.core.isReady(withNetworkCheck: false)
+        return await isReady()
+    }
+
+    /// isMinimuxerReady() in MinimuxerWrapper.swift. The Mac that runs this may have no Wi-Fi
+    private func isReady() async -> Result<Bool, MinimuxerError> {
+        await minimuxer.core.isReady(withNetworkCheck: false)
     }
 
     // MARK: - Helpers
@@ -90,7 +110,7 @@ final class AutoRefreshTests: XCTestCase {
         try runScript("vpn.sh", "up", environment["WIREGUARD_CONF"]!)
         for _ in 1...20 {
             try await startEMProxy()
-            if reachedDevice(await minimuxer.core.isReady(withNetworkCheck: false)) { return }
+            if reachedDevice(await isReady()) { return }
             try await Task.sleep(nanoseconds: 500_000_000)
         }
         throw MinimuxerError.noDevice("No connection before going to sleep")

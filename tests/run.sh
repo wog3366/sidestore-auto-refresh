@@ -45,6 +45,8 @@ for DEVICE_IP in "" 10.7.0.1; do
     sudo "$tests/vpn.sh" down
     run_test testWokenUp
     sudo "$tests/vpn.sh" down
+    run_test testBusyMoment
+    sudo "$tests/vpn.sh" down
   done
 done
 
@@ -57,6 +59,7 @@ results=$(grep -o 'AUTO-REFRESH |.*' "$log" | sed 's/^AUTO-REFRESH //')
 
 count() { grep -c "$1" <<< "$results" || true; }
 case $version in
-  patched) [ "$(count '| reached the device')" = 12 ] ;;
-  official) [ "$(count 'just launched | empty .* did not reach')" = 3 ] && [ "$(count 'woken up .* did not reach')" = 6 ] ;;
+  patched) [ "$(count '| reached the device')" = 18 ] ;;
+  official) [ "$(count 'just launched | empty .* did not reach')" = 3 ] && [ "$(count 'woken up .* did not reach')" = 6 ] &&
+    [ "$(count 'busy for a moment .* did not reach')" = 6 ] ;;
 esac

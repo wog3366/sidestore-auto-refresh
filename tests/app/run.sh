@@ -32,29 +32,33 @@ finish() {
 }
 trap finish EXIT
 
-answers() { wc -l < "$documents/auto-refresh.txt"; }
-
-# answer <answers before>: waits for the next one. The action itself gives up after 27 seconds
+# Waits for the answer to refresh number "number", and sets "outcome". The action itself gives up after 27 seconds
+number=0
 answer() {
   for _ in $(seq 350); do
-    if [ "$(answers)" -gt "$1" ]; then tail -n 1 "$documents/auto-refresh.txt"; return; fi
+    outcome=$(sed -n "s/^$number | //p" "$documents/auto-refresh.txt")
+    if [ -n "$outcome" ]; then return; fi
     sleep 0.1
   done
-  echo "35 s | no answer"
+  outcome="35 s | no answer"
 }
 
-refresh() { local before; before=$(answers); touch "$documents/refresh"; answer "$before"; }
+refresh() {
+  number=$((number + 1))
+  echo $number > "$documents/refresh.new"
+  mv "$documents/refresh.new" "$documents/refresh"
+  answer
+}
 
 # first_refresh <more arguments>: the shortcut while SideStore is closed. Sets "pid" and "outcome"
 first_refresh() {
-  local before
   xcrun simctl terminate "$device" $id 2> /dev/null || true
   sudo "$tests/vpn.sh" up "$conf"
   sleep 3
-  before=$(answers)
+  number=$((number + 1))
   pid=$(xcrun simctl launch "$device" $id -enableEMPforWireguard YES -remotePairingPortOverride $port \
-    -refreshAtLaunch YES "$@" | sed "s/.*: //")
-  outcome=$(answer "$before")
+    -refreshAtLaunch $number "$@" | sed "s/.*: //")
+  answer
 }
 
 # The stand-in is no iPhone: once the app has reached it, the refresh ends with an error about the pairing file
@@ -76,13 +80,14 @@ round() { # round <Device IP>
 
   # By hand, until it works: then SideStore goes to sleep in good order
   for _ in 1 2 3; do
-    outcome=$(refresh)
+    refresh
     if reached "$outcome"; then break; fi
     sleep 2
   done
   echo "before sleeping: $outcome"
   sudo "$tests/sleep.sh" "$pid" "$conf"
-  report "woken up" "${1:-empty}" "$(refresh)"
+  refresh
+  report "woken up" "${1:-empty}" "$outcome"
   xcrun simctl io "$device" screenshot "$results/$version-${1:-empty}.png" > /dev/null 2>&1 || true
   sudo "$tests/vpn.sh" down
 }

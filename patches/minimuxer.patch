@@ -28,7 +28,7 @@ index dc3750b..7446ae0 100644
      func sendIpaAfc(bundleId: String, ipaBytes: Data) async throws
      func sendAppBundleAfc(bundleId: String, appURL: URL) async throws
 diff --git a/Sources/MinimuxerImpl.swift b/Sources/MinimuxerImpl.swift
-index 53536f6..a66bdb6 100644
+index 53536f6..7d798b8 100644
 --- a/Sources/MinimuxerImpl.swift
 +++ b/Sources/MinimuxerImpl.swift
 @@ -170,6 +170,8 @@ final internal class MinimuxerImpl: MinimuxerAPI {
@@ -40,7 +40,18 @@ index 53536f6..a66bdb6 100644
          // then check if device is ready
          let deviceIp: String
          do {
-@@ -243,6 +245,32 @@ final internal class MinimuxerImpl: MinimuxerAPI {
+@@ -187,7 +189,9 @@ final internal class MinimuxerImpl: MinimuxerAPI {
+             }
+         }
+         
+-        let peerReachable = testDeviceConnection(ifaddr: deviceIp)
++        // Right after a launch the device can be too busy for the short timeout, and a single miss would
++        // end the whole refresh, so ask again with more patience before giving up
++        let peerReachable = testDeviceConnection(ifaddr: deviceIp) || testDeviceConnection(ifaddr: deviceIp, timeout: 2000)
+         if !peerReachable {
+             switch connectionMode {
+             case .localVPN:
+@@ -243,6 +247,32 @@ final internal class MinimuxerImpl: MinimuxerAPI {
          return .success(true)
      } 
  

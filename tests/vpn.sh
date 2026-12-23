@@ -1,6 +1,7 @@
 #!/bin/bash
-# vpn.sh up <WireGuard settings> | down
-# Connects and disconnects the tunnel like the WireGuard app. Needs root.
+# vpn.sh up <WireGuard settings> | down | pause | resume
+# Connects and disconnects the tunnel like the WireGuard app. While it is paused, everything sent through it
+# has to wait. Needs root.
 set -euo pipefail
 PATH=/opt/homebrew/bin:$PATH
 name_file=/var/run/sidestore-auto-refresh.name
@@ -22,4 +23,6 @@ case $1 in
       rm -f "/var/run/wireguard/$(cat $name_file).sock" $name_file
     fi
     ;;
+  pause) pkill -STOP -x wireguard-go ;;
+  resume) pkill -CONT -x wireguard-go ;;
 esac

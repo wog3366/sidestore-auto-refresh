@@ -1,0 +1,12 @@
+# Made by scripts/fetch.sh and by the workflow
+/upstream/
+/upstream-*/
+*.xcframework/
+*.ipa
+*.zip
+/tests/killsock
+
+.DS_Store
+.venv/
+node_modules/
+.env*

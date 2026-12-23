@@ -1,0 +1,53 @@
+diff --git a/AltStore/Intents/App Intents/RefreshAllAppsIntent.swift b/AltStore/Intents/App Intents/RefreshAllAppsIntent.swift
+index 11b9bfb..49e1068 100644
+--- a/AltStore/Intents/App Intents/RefreshAllAppsIntent.swift	
++++ b/AltStore/Intents/App Intents/RefreshAllAppsIntent.swift	
+@@ -176,6 +176,11 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
+             
+             return .result(dialog: "All apps have been refreshed.")
+         }
++        catch OperationError.noConnection
++        {
++            // Not a failure to report from an automation: the next run will have Wi-Fi again.
++            return .result(dialog: "There is no Wi-Fi, so no apps were refreshed.")
++        }
+         catch
+         {
+             let intentError = IntentError(error)
+diff --git a/Shared/Extensions/Bundle+AltStore.swift b/Shared/Extensions/Bundle+AltStore.swift
+index aa34164..3df1ed2 100644
+--- a/Shared/Extensions/Bundle+AltStore.swift
++++ b/Shared/Extensions/Bundle+AltStore.swift
+@@ -25,7 +25,8 @@ public extension Bundle
+             let info = activeBundle.infoDictionary
+             let version = (info?["CFBundleShortVersionString"] as? String) ?? "?.?.?"
+             let build = (info?["CFBundleVersion"] as? String).map { " (\($0))" } ?? "(????)"
+-            return NSLocalizedString(String(format: "Version %@%@", version, build), comment: "SideStore Version")
++            // Not an official build: see https://github.com/wog3366/sidestore-auto-refresh
++            return NSLocalizedString(String(format: "Version %@%@ + auto refresh fix", version, build), comment: "SideStore Version")
+         }()
+         public static let activeBundleIdentifier: String = activeBundle.bundleIdentifier!
+         public static let storeAppBundleIdentifier = Bundle.storeAppBundleIdentifier
+diff --git a/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift b/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
+index ff02af8..8087a31 100644
+--- a/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
++++ b/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
+@@ -8,6 +8,7 @@
+ 
+ @preconcurrency import UIKit
+ import CoreData
++import Minimuxer
+ 
+ 
+ private extension CFNotificationName {
+@@ -67,6 +68,10 @@ final class BackgroundRefreshAppsOperation: BaseStandaloneOperation<OperationCon
+         if UserDefaults.standard.enableEMPforWireguard {
+             try await startEMProxy()
+         }
++        // When a shortcut has just launched the app or woken it up, starting minimuxer and connecting
++        // the VPN take a few seconds more. If the device never answers, go on all the same: the checks
++        // before refreshing report the reason.
++        _ = await minimuxer.core.waitForDevice(timeout: 12)
+         
+         defer {
+             dbContext.perform {

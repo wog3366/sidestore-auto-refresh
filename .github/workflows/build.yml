@@ -1,0 +1,127 @@
+name: Build
+
+# Runs only when something changes here: nothing is built or published on a schedule.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+
+jobs:
+  em_proxy:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/fetch.sh upstream official
+      - name: Without the patch, em_proxy stays silent after iOS has taken its socket back
+        timeout-minutes: 10
+        working-directory: upstream/em_proxy
+        run: |
+          git apply --include='tests/*' ../../patches/em_proxy.patch
+          cargo test --test test_rebind 2>&1 | tee before.log || true
+          grep "no answer after the socket died" before.log
+      - name: With the patch, it answers again
+        timeout-minutes: 10
+        working-directory: upstream/em_proxy
+        run: |
+          git apply --exclude='tests/*' ../../patches/em_proxy.patch
+          cargo test --test test_rebind
+      - name: Build
+        working-directory: upstream/em_proxy
+        run: |
+          brew install just
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-tvos aarch64-apple-tvos-sim aarch64-apple-darwin
+          just xcframework
+          git diff --exit-code Cargo.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EMProxy.xcframework
+          path: upstream/em_proxy/libs/EMProxy.xcframework
+
+  auto_refresh:
+    name: auto_refresh (${{ matrix.version }})
+    needs: em_proxy
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [official, patched]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/fetch.sh upstream ${{ matrix.version }}
+      - if: matrix.version == 'patched'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: EMProxy.xcframework
+          path: upstream/SideStore/Dependencies/minimuxer/EMProxy.xcframework
+      - run: brew install wireguard-go wireguard-tools
+      - run: tests/run.sh upstream ${{ matrix.version }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auto-refresh-${{ matrix.version }}-log
+          path: upstream/auto-refresh-*.log
+          if-no-files-found: ignore
+
+  ipa:
+    needs: em_proxy
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      # Exactly the version of the official IPA, so that SideStore sees no update in either direction
+      VERSION: 0.7.0-20260911.328+6032424a
+      OFFICIAL_SHA256: e334f86e6ceeab2e0d886c07611246533f474bb18838cf13ebc09ed1f0d622b5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/fetch.sh upstream patched
+      - name: Keep the sources for the release
+        run: tar -czf source.tar.gz --exclude .git -C upstream em_proxy SideStore
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: EMProxy.xcframework
+          path: upstream/SideStore/Dependencies/minimuxer/EMProxy.xcframework
+      - name: Build like the official alpha.yml
+        working-directory: upstream/SideStore
+        run: |
+          brew install ldid xcbeautify
+          sudo xcode-select -s /Applications/Xcode_26.2.app
+          python3 scripts/ci/workflow.py set-marketing-version "$VERSION"
+          python3 scripts/ci/workflow.py build
+          if git diff -- '*Package.resolved' | grep '^[+-].*revision'; then exit 1; fi # other dependencies
+      - name: Compare with the official IPA
+        run: |
+          curl -sSfL -o official.ipa https://github.com/SideStore/SideStore/releases/download/0.7.0-alpha/SideStore.ipa
+          echo "$OFFICIAL_SHA256  official.ipa" | shasum -a 256 -c
+          scripts/compare.sh official.ipa upstream/SideStore/SideStore.ipa
+          shasum -a 256 upstream/SideStore/SideStore.ipa source.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SideStore
+          path: |
+            upstream/SideStore/SideStore.ipa
+            source.tar.gz
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-logs
+          path: upstream/SideStore/build/logs
+          if-no-files-found: ignore

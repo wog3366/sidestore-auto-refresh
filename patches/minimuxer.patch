@@ -1,0 +1,93 @@
+diff --git a/Package.swift b/Package.swift
+index 9d2057d..a91d80f 100644
+--- a/Package.swift
++++ b/Package.swift
+@@ -25,8 +25,8 @@ let package = Package(
+     targets: [
+         .binaryTarget(
+             name: "EMProxy",
+-            url: "https://github.com/SideStore/em_proxy/releases/download/v0.9.3/EMProxy.xcframework.zip#Minimuxer",
+-            checksum: "3998789c38d09b55e488d46e31897affc7bbcb9c244d7a9d5b2d5cf6afd916c3"
++            // em_proxy v0.9.3 with patches/em_proxy.patch, built by the workflow
++            path: "EMProxy.xcframework"
+         ),
+ //         .binaryTarget(
+ //             name: "EMProxy",
+diff --git a/Sources/MinimuxerApi.swift b/Sources/MinimuxerApi.swift
+index dc3750b..7446ae0 100644
+--- a/Sources/MinimuxerApi.swift
++++ b/Sources/MinimuxerApi.swift
+@@ -89,6 +89,9 @@ public protocol MinimuxerAPI: AnyObject {
+ 
+     func fetchUDID() async throws -> String?
+     func testDeviceConnection(ifaddr: String, timeout: Int) -> Bool
++    /// Waits until minimuxer has been started and the device answers. Returns false if it takes longer
++    /// than the timeout.
++    func waitForDevice(timeout: TimeInterval) async -> Bool
+ 
+     func sendIpaAfc(bundleId: String, ipaBytes: Data) async throws
+     func sendAppBundleAfc(bundleId: String, appURL: URL) async throws
+diff --git a/Sources/MinimuxerImpl.swift b/Sources/MinimuxerImpl.swift
+index 53536f6..a66bdb6 100644
+--- a/Sources/MinimuxerImpl.swift
++++ b/Sources/MinimuxerImpl.swift
+@@ -170,6 +170,8 @@ final internal class MinimuxerImpl: MinimuxerAPI {
+             return .failure(.pairingNotLoaded("No valid pairing file has been loaded in Minimuxer"))
+         }
+ 
++        await lookForDevice()
++
+         // then check if device is ready
+         let deviceIp: String
+         do {
+@@ -243,6 +245,32 @@ final internal class MinimuxerImpl: MinimuxerAPI {
+         return .success(true)
+     } 
+ 
++    /// The device is looked for when the network changes, but the VPN can take several seconds more
++    /// before it answers (WireGuard repeats its handshake every 5 seconds). Nothing would look again
++    /// after that, so look again whenever the device is needed and not known.
++    private func lookForDevice() async {
++        if await !self.endpoint.isInitialized {
++            await self.network.refreshEndpoint()
++        }
++    }
++
++    func waitForDevice(timeout: TimeInterval) async -> Bool {
++        let deadline = Date().addingTimeInterval(timeout)
++        while true {
++            if await state.with({ $0.status }) == .started {
++                await lookForDevice()
++                if let ip = try? await self.endpoint.ip(), testDeviceConnection(ifaddr: ip) {
++                    return true
++                }
++            }
++            guard Date() < deadline, !Task.isCancelled else {
++                debugLog("[minimuxer] the device did not answer within \(timeout)s")
++                return false
++            }
++            try? await Task.sleep(nanoseconds: 200_000_000)
++        }
++    }
++
+     private func runIdeviceCheckingVPN<T>(_ context: String, fallback: T, action: () async throws -> T) async throws(MinimuxerError) -> T {
+         do {
+             return try await action()
+diff --git a/Sources/Services/NetworkObserverService.swift b/Sources/Services/NetworkObserverService.swift
+index f84590e..7a28590 100644
+--- a/Sources/Services/NetworkObserverService.swift
++++ b/Sources/Services/NetworkObserverService.swift
+@@ -92,8 +92,11 @@ final internal class NetworkObserverService: NetworkObserverAPI, @unchecked Send
+         let manager = self.connectionManager
+         verboseLog("[minimuxer] [net] refreshing interfaces list and peers")
+         let ifacesChanged = await manager.refresh()
+-        
+-        guard ifacesChanged else {
++        let isEndpointInitialized = await self.endpoint.isInitialized
++
++        // Refreshes can overlap. One that found the peer and one that did not can then leave the
++        // endpoint empty while the peer is already known, so never skip while it is empty.
++        guard ifacesChanged || !isEndpointInitialized else {
+             return
+         }
+         

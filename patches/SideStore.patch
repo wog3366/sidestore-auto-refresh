@@ -1,21 +1,67 @@
 diff --git a/AltStore/Intents/App Intents/RefreshAllAppsIntent.swift b/AltStore/Intents/App Intents/RefreshAllAppsIntent.swift
-index 11b9bfb..49e1068 100644
+index 11b9bfb..77560d5 100644
 --- a/AltStore/Intents/App Intents/RefreshAllAppsIntent.swift	
 +++ b/AltStore/Intents/App Intents/RefreshAllAppsIntent.swift	
-@@ -176,6 +176,11 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
+@@ -7,6 +7,7 @@
+ //
+ 
+ import AppIntents
++import UserNotifications
+ 
+ // Shouldn't conform types we don't own to protocols we don't own, so make custom
+ // NSError subclass that conforms to CustomLocalizedStringResourceConvertible instead.
+@@ -137,7 +138,7 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
+         self.init(presentsNotifications: false)
+     }
+     
+-    func perform() async throws -> some IntentResult & ProvidesDialog
++    func perform() async throws -> some IntentResult
+     {
+         do
+         {
+@@ -174,7 +175,20 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
+                 }
+             }
              
-             return .result(dialog: "All apps have been refreshed.")
-         }
+-            return .result(dialog: "All apps have been refreshed.")
++            // Without a dialog, which would interrupt the user after every automatic refresh that went well.
++            return .result()
++        }
 +        catch OperationError.noConnection
 +        {
-+            // Not a failure to report from an automation: the next run will have Wi-Fi again.
-+            return .result(dialog: "There is no Wi-Fi, so no apps were refreshed.")
-+        }
++            // Not an error, which would stop an automation before it disconnects the VPN: the next run
++            // will have Wi-Fi again.
++            #if !os(tvOS)
++            let content = UNMutableNotificationContent()
++            content.body = NSLocalizedString("There is no Wi-Fi, so no apps were refreshed.", comment: "")
++            let request = UNNotificationRequest(identifier: "RefreshAllAppsIntent.noConnection", content: content, trigger: nil)
++            try? await UNUserNotificationCenter.current().add(request)
++            #endif
++            return .result()
+         }
          catch
          {
-             let intentError = IntentError(error)
+diff --git a/AltStore/Intents/Legacy/Intents.intentdefinition b/AltStore/Intents/Legacy/Intents.intentdefinition
+index 2271d04..9596a67 100644
+--- a/AltStore/Intents/Legacy/Intents.intentdefinition
++++ b/AltStore/Intents/Legacy/Intents.intentdefinition
+@@ -58,14 +58,6 @@
+ 				<key>INIntentResponseCodes</key>
+ 				<array>
+ 					<dict>
+-						<key>INIntentResponseCodeConciseFormatString</key>
+-						<string>All apps have been refreshed.</string>
+-						<key>INIntentResponseCodeConciseFormatStringID</key>
+-						<string>3WMWsJ</string>
+-						<key>INIntentResponseCodeFormatString</key>
+-						<string>All apps have been refreshed.</string>
+-						<key>INIntentResponseCodeFormatStringID</key>
+-						<string>BjInD3</string>
+ 						<key>INIntentResponseCodeName</key>
+ 						<string>success</string>
+ 						<key>INIntentResponseCodeSuccess</key>
 diff --git a/Shared/Extensions/Bundle+AltStore.swift b/Shared/Extensions/Bundle+AltStore.swift
-index aa34164..28de4ef 100644
+index aa34164..be2b95a 100644
 --- a/Shared/Extensions/Bundle+AltStore.swift
 +++ b/Shared/Extensions/Bundle+AltStore.swift
 @@ -25,7 +25,8 @@ public extension Bundle
@@ -24,12 +70,12 @@ index aa34164..28de4ef 100644
              let build = (info?["CFBundleVersion"] as? String).map { " (\($0))" } ?? "(????)"
 -            return NSLocalizedString(String(format: "Version %@%@", version, build), comment: "SideStore Version")
 +            // Not an official build: see https://github.com/wog3366/sidestore-auto-refresh
-+            return NSLocalizedString(String(format: "Version %@%@ + fix", version, build), comment: "SideStore Version")
++            return NSLocalizedString(String(format: "Version %@%@ + fix 2", version, build), comment: "SideStore Version")
          }()
          public static let activeBundleIdentifier: String = activeBundle.bundleIdentifier!
          public static let storeAppBundleIdentifier = Bundle.storeAppBundleIdentifier
 diff --git a/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift b/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
-index ff02af8..8087a31 100644
+index ff02af8..49067bb 100644
 --- a/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
 +++ b/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
 @@ -8,6 +8,7 @@
@@ -51,3 +97,25 @@ index ff02af8..8087a31 100644
          
          defer {
              dbContext.perform {
+@@ -164,19 +169,16 @@ final class BackgroundRefreshAppsOperation: BaseStandaloneOperation<OperationCon
+             
+             let content = UNMutableNotificationContent()
+             
+-            var shouldPresentAlert = true
++            // A refresh that went well isn't worth interrupting the user.
++            var shouldPresentAlert = false
+             
+             do {
+                 let results = try result.get()
+-                shouldPresentAlert = !results.isEmpty
+                 
+                 for (_, result) in results {
+                     guard case let .failure(error) = result else { continue }
+                     throw error
+                 }
+-                
+-                content.title = NSLocalizedString("Refreshed Apps", comment: "")
+-                content.body = NSLocalizedString("All apps have been refreshed.", comment: "")
+             } catch OperationError.noConnection, OperationError.noVPN, OperationError.noInstalledApps {
+                 shouldPresentAlert = false
+             } catch OperationError.serverNotFound where self.ignoresServerNotFoundError {

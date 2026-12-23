@@ -30,7 +30,20 @@ edit("SideStore/Core/DeviceApi/MinimuxerWrapper.swift",
      (1, "isReady(withNetworkCheck: !isEnabled)",
       'isReady(withNetworkCheck: !isEnabled && !UserDefaults.standard.bool(forKey: "pretendWiFi"))'))
 
+# Notifications: allowed without asking, and kept in the list, where the check finds them
 edit("AltStore/AppDelegate.swift",
-     (1, "        self.prepareForBackgroundFetch()\n", "        self.prepareForBackgroundFetch()\n        AutoRefreshCheck.start()\n"))
+     (1, "        self.prepareForBackgroundFetch()\n", "        self.prepareForBackgroundFetch()\n        AutoRefreshCheck.start()\n"),
+     (1, "options: [.alert, .badge, .sound])", "options: [.alert, .badge, .sound, .provisional])"),
+     (1, "completionHandler([.banner, .sound])", "completionHandler([.banner, .list, .sound])"))
+
+# A refresh that goes well can't happen here without an iPhone
+refresh = "    private func refresh(_ apps: [InstalledApp]) async throws -> [String: Result<InstalledApp, Error>] {\n"
+edit("SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift",
+     (1, refresh, refresh + """\
+        if UserDefaults.standard.bool(forKey: "pretendRefreshed") {
+            return Dictionary(uniqueKeysWithValues: apps.map { ($0.bundleIdentifier, .success($0)) })
+        }
+"""))
+
 with (root / "AltStore/AppDelegate.swift").open("a") as file:
     file.write((here / "AutoRefreshCheck.swift").read_text())

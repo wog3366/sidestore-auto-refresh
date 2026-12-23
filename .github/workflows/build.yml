@@ -175,7 +175,7 @@ jobs:
           sha256sum SideStore.ipa source.tar.gz | tee SHA256SUMS
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag \
             --title "SideStore 0.7.0-alpha + auto refresh fix ($GITHUB_REF_NAME)" \
-            --notes "入れ方は [README](https://github.com/$GITHUB_REPOSITORY#readme) にあります。source.tar.gz は、直しを当てたソース一式です。" \
+            --notes "更新がうまくいった時は、何も表示しなくなりました。失敗した時と Wi-Fi がない時は、今までどおり知らせます。入れ方は [README](https://github.com/$GITHUB_REPOSITORY#readme) にあります。source.tar.gz は、直しを当てたソース一式です。" \
             SideStore.ipa source.tar.gz SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,8 +1,9 @@
 #!/bin/bash
 # run.sh <SideStore> official|patched <folder for the results>
 # Runs the app from build.sh on a simulator, and its shortcut action "Refresh All Apps" in the two
-# situations of ../run.sh and once without Wi-Fi. Ends like ../run.sh: the patched version has to reach
-# the device every time, the official one must not.
+# situations of ../run.sh. Ends like ../run.sh: the patched version has to reach the device every time,
+# the official one must not. Then it looks at what the user gets to see: the patched version has to stay
+# silent when all went well, and only then.
 set -euo pipefail
 tests=$(cd "$(dirname "$0")/.." && pwd)
 sources=$(cd "$1" && pwd) version=$2
@@ -39,7 +40,7 @@ trap finish EXIT
 number=0
 answer() {
   for _ in $(seq 350); do
-    outcome=$(sed -n "s/^$number | //p" "$documents/auto-refresh.txt")
+    outcome=$(sed -n -E "s/^$number \| ([0-9.]+ s \| )/\1/p" "$documents/auto-refresh.txt")
     if [ -n "$outcome" ]; then return; fi
     sleep 0.1
   done
@@ -70,8 +71,23 @@ reached() { grep -q -i "pairing file" <<< "$1"; }
 report() { # report <SideStore was> <Device IP> <time | result>
   local text=${3#* | }
   if reached "$3"; then text="reached the device"; fi
-  text=$(sed -E "s/^result: .*key: \"([^\"]*)\".*/answer: \1/" <<< "$text" | cut -c1-160)
-  echo "| $version | $1 | $2 | ${3%% |*} | $text |" | tee -a "$results/results.md"
+  echo "| $version | $1 | $2 | ${3%% |*} | ${text:0:160} |" | tee -a "$results/results.md"
+}
+
+# shows <the refresh> <more arguments>: what Shortcuts shows of the answer (the text of a dialog, or an error),
+# and the notifications of SideStore
+shows() {
+  local refresh=$1 shown=""
+  shift
+  first_refresh "$@"
+  for _ in $(seq 50); do
+    shown=$(sed -n "s/^$number | shown | //p" "$documents/auto-refresh.txt")
+    if [ -n "$shown" ]; then break; fi
+    sleep 0.1
+  done
+  outcome=$(sed -E -e 's/^result: .*key: "([^"]*)".*/\1/' -e 's/^result: .*/nothing/' <<< "${outcome#* | }")
+  echo "| $version | $refresh | ${outcome:0:160} | ${shown:0:160} |" | tee -a "$results/results.md"
+  sudo "$tests/vpn.sh" down
 }
 
 round() { # round <Device IP>
@@ -100,16 +116,29 @@ echo "| Version | SideStore was | Device IP | Time | Result |" > "$results/resul
 echo "|---|---|---|---|---|" >> "$results/results.md"
 round ""; round ""; round ""; round 10.7.0.1
 
-first_refresh
-report "just launched, no Wi-Fi" empty "$outcome"
+echo -e "\n| Version | The refresh | Shortcuts shows | SideStore shows |\n|---|---|---|---|" >> "$results/results.md"
+shows "went well" -pretendWiFi YES -pretendRefreshed YES
+shows "went well after 27 s" -pretendWiFi YES -pretendRefreshed YES -notify YES
+shows "failed after 27 s" -pretendWiFi YES -notify YES
+shows "had no Wi-Fi"
 
 xcrun simctl launch --terminate-running-process "$device" $id -showSettings YES > /dev/null
 sleep 10
 xcrun simctl io "$device" screenshot "$results/$version-settings.png" > /dev/null 2>&1 || true
 cat "$results/results.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-count() { grep -c "$1" "$results/results.md" || true; }
+expect() { # expect <how many> <lines like this>
+  if [ "$(grep -c "$2" "$results/results.md" || true)" != "$1" ]; then echo "Expected $1: $2"; exit 1; fi
+}
 case $version in
-  patched) [ "$(count "| reached the device")" = 8 ] && [ "$(count "There is no Wi-Fi")" = 1 ] ;;
-  official) [ "$(count "just launched | empty .*| reached the device")" = 0 ] && [ "$(count "woken up .*| reached the device")" = 0 ] ;;
+  patched)
+    expect 8 "| reached the device"
+    expect 2 "| went well.* | nothing | nothing |"
+    expect 1 "| failed after 27 s | error: .*pairing file.* | Failed to Refresh Apps: .*pairing file"
+    expect 1 "| had no Wi-Fi | nothing | There is no Wi-Fi, so no apps were refreshed. |" ;;
+  official)
+    expect 0 "just launched | empty .*| reached the device"
+    expect 0 "woken up .*| reached the device"
+    expect 1 "| went well | All apps have been refreshed. | nothing |"
+    expect 1 "| went well after 27 s | All apps have been refreshed. | Refreshed Apps: All apps have been refreshed. |" ;;
 esac

@@ -5,8 +5,9 @@ import AppIntents
 
 /// Runs the shortcut's action "Refresh All Apps": right after the launch with "-refreshAtLaunch <number>", then
 /// each time a file called "refresh", with a number in it, appears in the Documents folder. The answers go to
-/// auto-refresh.txt there, with their numbers. With "-showSettings YES" it only shows the end of Settings, for
-/// a picture of the version there.
+/// auto-refresh.txt there, with their numbers, and 2 seconds later the notifications that SideStore has shown.
+/// "-notify YES" asks for a notification at the end, like the widget, and like the action itself after 27 seconds.
+/// With "-showSettings YES" it only shows the end of Settings, for a picture of the version there.
 enum AutoRefreshCheck {
     static func start() {
         if UserDefaults.standard.bool(forKey: "showSettings") {
@@ -33,20 +34,34 @@ enum AutoRefreshCheck {
 
     private static func answer(_ number: String) async {
         guard #available(iOS 17.0, *) else { return }
+        let intent = RefreshAllAppsIntent(presentsNotifications: UserDefaults.standard.bool(forKey: "notify"))
         let start = Date()
         var outcome: String
         do {
-            outcome = "result: " + String(describing: try await RefreshAllAppsIntent().perform())
+            outcome = "result: " + String(describing: try await intent.perform())
         } catch {
             outcome = "error: " + error.localizedDescription
         }
-        outcome = outcome.replacingOccurrences(of: "\n", with: " ")
-        let line = number + String(format: " | %.1f s | ", Date().timeIntervalSince(start)) + outcome + "\n"
+        write(number + String(format: " | %.1f s | ", Date().timeIntervalSince(start)) + outcome)
+
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        let center = UNUserNotificationCenter.current()
+        let shown = await center.deliveredNotifications().map(\.request.content)
+            .map { [$0.title, $0.body].filter { !$0.isEmpty }.joined(separator: ": ") }
+        center.removeAllDeliveredNotifications()
+        write(number + " | shown | " + (shown.isEmpty ? "nothing" : shown.joined(separator: " / ")))
+    }
+
+    private static let lock = NSLock()
+
+    private static func write(_ line: String) {
+        lock.lock()
+        defer { lock.unlock() }
         let file = FileManager.default.documentsDirectory.appendingPathComponent("auto-refresh.txt")
         if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
         guard let handle = try? FileHandle(forWritingTo: file) else { return }
         _ = try? handle.seekToEnd()
-        try? handle.write(contentsOf: Data(line.utf8))
+        try? handle.write(contentsOf: Data((line.replacingOccurrences(of: "\n", with: " ") + "\n").utf8))
         try? handle.close()
     }
 

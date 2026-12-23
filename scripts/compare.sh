@@ -1,7 +1,8 @@
 #!/bin/bash
 # compare.sh <official IPA> <new IPA>
 # Shows everything but the compiled code that differs between the two: files, settings (Info.plist),
-# permissions (entitlements) and linked libraries. Fails if the new one lacks the patches. Needs ldid.
+# permissions (entitlements) and linked libraries. Fails if the new one lacks the patches, or could still
+# tell the user that a refresh went well. Needs ldid.
 set -euo pipefail
 work=$(mktemp -d)
 
@@ -31,7 +32,10 @@ describe "$2" "$work/new"
 echo "$(grep -c '^==' "$work/official.txt") files in the official IPA, $(grep -c '^==' "$work/new.txt") in the new one"
 diff -U 3 "$work/official.txt" "$work/new.txt" || true
 
-for text in 'Version %@%@ + fix' 'There is no Wi-Fi, so no apps were refreshed' 'the device did not answer within' 'EMP socket rebind error'; do
+for text in 'Version %@%@ + fix 2' 'There is no Wi-Fi, so no apps were refreshed' 'the device did not answer within' 'EMP socket rebind error'; do
   grep -rFaq "$text" "$work/new" || { echo "Not in the new IPA: $text"; exit 1; }
 done
-echo "The patches are in the new IPA."
+text='All apps have been refreshed'
+grep -rFaq "$text" "$work/official" || { echo "Not in the official IPA: $text"; exit 1; }
+if grep -rFal "$text" "$work/new"; then echo "Still in the new IPA: $text"; exit 1; fi
+echo "The patches are in the new IPA, and nothing in it says that all went well."

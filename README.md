@@ -2,19 +2,22 @@
 
 `ブラウザーの自動翻訳は切って読んでください。日本語の文まで訳されて、意味が変わります。`
 
-ショートカットの「Refresh All Apps」が失敗する不具合だけを直した、個人用の [SideStore](https://github.com/SideStore/SideStore) 0.7.0-alpha です。公式とは関係ありません。
+ショートカットの「Refresh All Apps」が失敗する不具合を直し、うまくいった時の知らせをなくした、個人用の [SideStore](https://github.com/SideStore/SideStore) 0.7.0-alpha です。公式とは関係ありません。
 
-> iPhone 1 台で「Refresh All Apps」が成功しました（2026-12-23）。Mac の上で調べた結果は「[確かめたこと](#確かめたこと)」にあります。
+> iPhone 1 台で、v1 の「Refresh All Apps」が成功しました（2026-12-23）。v2 は v1 から知らせの出し方だけを変えた版で、iPhone ではまだ試していません。Mac の上で調べた結果は「[確かめたこと](#確かめたこと)」にあります。
 
 ## 変わること
 
 「Refresh All Apps」を実行した時の動きです。ほかは公式と同じです。
 
-| SideStore の状態 | 公式 | この版 |
+| 場面 | 公式 | この版 |
 |---|---|---|
-| 閉じている | 失敗することがある | 更新する |
-| 裏に残っていて、時間がたった | 失敗する（閉じて開き直すまで） | 更新する |
-| Wi-Fi がない | エラーで止まる | 何もせずに終わる |
+| SideStore を閉じている | 失敗することがある | 更新する |
+| SideStore が裏に残っていて、時間がたった | 失敗する（閉じて開き直すまで） | 更新する |
+| 更新がうまくいった | 「All apps have been refreshed.」と知らせる | 何も表示しない |
+| Wi-Fi がない | エラーで止まる | 更新せず、その事を通知して終わる |
+
+更新に失敗した時は、公式と同じように知らせます。ウィジェットから更新した時も、知らせるのは失敗した時だけです。
 
 SideStore を開いておくことも、「Start EMProxy」を押しておくことも要りません。
 
@@ -26,20 +29,22 @@ SideStore を開いておくことも、「Start EMProxy」を押しておくこ
 2. Safari で [SideStore.ipa](https://github.com/wog3366/sidestore-auto-refresh/releases/latest/download/SideStore.ipa) をダウンロードします。
 3. SideStore の「My Apps」で左上の「＋」を押し、ダウンロードした `SideStore.ipa` を選びます。
 4. 「App Contains Extensions」と出たら「Keep App Extensions (Use Main Profile)」を選びます。App ID を増やさずに済みます。入らない時だけ、「Keep App Extensions (Register App ID for Each Extension)」でやり直します。
-5. ホーム画面に戻ったら SideStore を開きます。「Settings」のいちばん下にある版の終わりに「+ fix」とあれば完了です。
+5. ホーム画面に戻ったら SideStore を開きます。「Settings」のいちばん下にある版の終わりに「+ fix 2」とあれば完了です。
+
+前の版（「+ fix」）を入れてある時も、同じ手順で上書きします。
 
 ## 自動更新の設定
 
 「ショートカット」に、この形のオートメーションを作ります。前に作った時刻の物は消します（iPhone を長くロックした後になり、失敗しやすいため）。
 
-- **きっかけ**：「充電器」につないだ時。確認せずに実行する設定（「すぐに実行」）にします。
+- **きっかけ**：「充電器」につないだ時。「すぐに実行」を選び、「実行時に通知」はオフにします（オンだと、動くたびに iOS が通知を出します）。
 - **動作**：
   1. VPN の「SideStore」に接続
   2. 3 秒待機
   3. SideStore の「Refresh All Apps」
   4. VPN の「SideStore」から接続解除
 
-SideStore を上にスワイプして閉じ、WireGuard もオフにしてから、一度手で実行します。「All apps have been refreshed.」と出れば準備は終わりです。
+SideStore を上にスワイプして閉じ、WireGuard もオフにしてから、一度手で実行します。うまくいった時は何も出ません。SideStore の「My Apps」で、アプリの残りの日数が「7 DAYS」になっていれば準備は終わりです。
 
 SideStore の「Connection Config」にある「Device IP」は空のままで構いません（入れてあっても動きます）。
 
@@ -58,11 +63,11 @@ SideStore の「Connection Config」にある「Device IP」は空のままで�
 |---|---|
 | [em_proxy.patch](patches/em_proxy.patch) | iOS は眠ったアプリの UDP の口を取り上げる。em_proxy がそれに気づいて作り直す（[SideStore/em_proxy#5](https://github.com/SideStore/em_proxy/pull/5) と同じ物。未マージ）。ほかに、開いたままの SideStore に VPN を 10 回つなぐと、その後はつながるまで毎回約 5 秒余計にかかっていたのを直す |
 | [minimuxer.patch](patches/minimuxer.patch) | 起動した時や VPN がつながった時に iPhone の番地が見つからなくても、必要になった時に探し直す。更新の直前の確かめ（待つのは 0.25 秒）に返事が間に合わない時は、2 秒まで待ってもう一度確かめる |
-| [SideStore.patch](patches/SideStore.patch) | 「Refresh All Apps」は、iPhone が返事をするまで最長 12 秒待つ。Wi-Fi がない時はエラーにしない。版の表示に「+ fix」を付ける |
+| [SideStore.patch](patches/SideStore.patch) | 「Refresh All Apps」は、iPhone が返事をするまで最長 12 秒待つ。うまくいった時は何も表示しない。Wi-Fi がない時は、エラーにせずに通知を出す。版の表示に「+ fix 2」を付ける |
 
 ## 確かめたこと
 
-**本物の iPhone**：1 台にこの版を入れ、「Refresh All Apps」が成功しました（2026-12-23）。
+**本物の iPhone**：1 台に v1 を入れ、「Refresh All Apps」が成功しました（2026-12-23）。v2 はまだ試していません。
 
 ここから下は、v1 を組み立てた時に GitHub の Mac で調べた結果です（[手順](.github/workflows/build.yml)、[記録](https://github.com/wog3366/sidestore-auto-refresh/actions/runs/51231750042)）。
 

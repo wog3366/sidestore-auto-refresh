@@ -15,7 +15,7 @@ index 11b9bfb..49e1068 100644
          {
              let intentError = IntentError(error)
 diff --git a/Shared/Extensions/Bundle+AltStore.swift b/Shared/Extensions/Bundle+AltStore.swift
-index aa34164..3df1ed2 100644
+index aa34164..28de4ef 100644
 --- a/Shared/Extensions/Bundle+AltStore.swift
 +++ b/Shared/Extensions/Bundle+AltStore.swift
 @@ -25,7 +25,8 @@ public extension Bundle
@@ -24,7 +24,7 @@ index aa34164..3df1ed2 100644
              let build = (info?["CFBundleVersion"] as? String).map { " (\($0))" } ?? "(????)"
 -            return NSLocalizedString(String(format: "Version %@%@", version, build), comment: "SideStore Version")
 +            // Not an official build: see https://github.com/wog3366/sidestore-auto-refresh
-+            return NSLocalizedString(String(format: "Version %@%@ + auto refresh fix", version, build), comment: "SideStore Version")
++            return NSLocalizedString(String(format: "Version %@%@ + fix", version, build), comment: "SideStore Version")
          }()
          public static let activeBundleIdentifier: String = activeBundle.bundleIdentifier!
          public static let storeAppBundleIdentifier = Bundle.storeAppBundleIdentifier

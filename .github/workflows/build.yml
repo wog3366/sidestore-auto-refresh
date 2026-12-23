@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/fetch.sh upstream official
-      - name: Without the patch, em_proxy stays silent after iOS has taken its socket back
+      - name: Without the patch, em_proxy stays silent after iOS has taken its socket back, and stalls every handshake after the 10th
         timeout-minutes: 10
         working-directory: upstream/em_proxy
         run: |
@@ -35,12 +35,14 @@ jobs:
           # It also complains about the dead socket without a pause, which would flood this log
           cargo test --test test_rebind 2>&1 | grep -v -e 'set UDP timeout.*}$' -e '^Rebinding to socket$' | tee before.log || true
           grep "no answer after the socket died" before.log
-      - name: With the patch, it answers again
+          cargo test --test test_handshakes 2>&1 | tee before.log || true
+          grep "no response to handshake 11" before.log
+      - name: With the patch, it answers
         timeout-minutes: 10
         working-directory: upstream/em_proxy
         run: |
           git apply --exclude='tests/*' ../../patches/em_proxy.patch
-          cargo test --test test_rebind
+          cargo test --test test_rebind --test test_handshakes
       - name: Build
         working-directory: upstream/em_proxy
         run: |
@@ -79,6 +81,38 @@ jobs:
         with:
           name: auto-refresh-${{ matrix.version }}-log
           path: upstream/auto-refresh-*.log
+          if-no-files-found: ignore
+
+  app:
+    name: app (${{ matrix.version }})
+    needs: em_proxy
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [official, patched]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/fetch.sh upstream ${{ matrix.version }}
+      - if: matrix.version == 'patched'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: EMProxy.xcframework
+          path: upstream/SideStore/Dependencies/minimuxer/EMProxy.xcframework
+      - run: tests/app/build.sh upstream/SideStore
+      - name: Start the simulator
+        run: |
+          brew install wireguard-go wireguard-tools
+          xcrun simctl boot "$(xcrun simctl create SideStore 'iPhone 17 Pro')"
+      - run: tests/app/run.sh upstream/SideStore ${{ matrix.version }} results
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-${{ matrix.version }}-results
+          path: results
           if-no-files-found: ignore
 
   ipa:
@@ -129,7 +163,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [auto_refresh, ipa]
+    needs: [auto_refresh, app, ipa]
     runs-on: ubuntu-latest
     permissions:
       contents: write

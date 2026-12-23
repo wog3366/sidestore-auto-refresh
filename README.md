@@ -4,7 +4,7 @@
 
 ショートカットの「Refresh All Apps」が失敗する不具合だけを直した、個人用の [SideStore](https://github.com/SideStore/SideStore) 0.7.0-alpha です。公式とは関係ありません。
 
-> **iPhone ではまだ確かめていません。** Mac の上で確かめた結果は「[確かめたこと](#確かめたこと)」にあります。
+> iPhone 1 台で「Refresh All Apps」が成功しました（2026-12-23）。Mac の上で調べた結果は「[確かめたこと](#確かめたこと)」にあります。
 
 ## 変わること
 
@@ -62,7 +62,9 @@ SideStore の「Connection Config」にある「Device IP」は空のままで�
 
 ## 確かめたこと
 
-v1 を組み立てた時に、GitHub の Mac で確かめました（[手順](.github/workflows/build.yml)、[記録](https://github.com/wog3366/sidestore-auto-refresh/actions/runs/51231750042)）。
+**本物の iPhone**：1 台にこの版を入れ、「Refresh All Apps」が成功しました（2026-12-23）。
+
+ここから下は、v1 を組み立てた時に GitHub の Mac で調べた結果です（[手順](.github/workflows/build.yml)、[記録](https://github.com/wog3366/sidestore-auto-refresh/actions/runs/51231750042)）。
 
 **iPhone に届くか**：SideStore をシミュレーターで動かし、本物の WireGuard（Mac 用）につないで、ショートカットと同じ「Refresh All Apps」を実行しました。同じ事を、SideStore の通信の部品だけでも試しています。両方を合わせた「届いた回数 / 試した回数」です。
 
@@ -80,7 +82,7 @@ v1 を組み立てた時に、GitHub の Mac で確かめました（[手順](.g
 
 **公式の IPA との違い**：ファイルの数、権限、つないでいるライブラリ、対応する iOS は公式と同じでした。違うのは、直した所と、組み立てた日時や Mac の版などの記録だけです。
 
-**まだ確かめていないこと**：iPhone に届いた後の更新そのもの（Apple とのやりとりと、アプリの入れ直し）。iPhone の役はプログラムなので、ここまでは試せません。iOS はショートカットの動作を約 30 秒で打ち切るので、更新がその中に収まるかも、まだ分かりません（間に合わない時は、続けるかを尋ねる表示が出ます）。
+**まだ確かめていないこと**：更新がいつも時間内に終わるか。iOS はショートカットの動作を約 30 秒で打ち切り、間に合わない時は、続けるかを尋ねる表示が出ます。Mac の検査では iPhone の役がプログラムなので、届いた後の更新（Apple とのやりとりと、アプリの入れ直し）は試せません。
 
 ## ソースとライセンス
 

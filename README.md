@@ -60,20 +60,20 @@ SideStore の「Connection Config」にある「Device IP」は空のままで�
 
 ## 確かめたこと
 
-GitHub の Mac で確かめました（[手順](.github/workflows/build.yml)、[記録](https://github.com/wog3366/sidestore-auto-refresh/actions)）。
+v1 を組み立てた時に、GitHub の Mac で確かめました（[手順](.github/workflows/build.yml)、[記録](https://github.com/wog3366/sidestore-auto-refresh/actions/runs/51231750042)）。
 
 **iPhone に届くか**：SideStore をシミュレーターで動かし、本物の WireGuard（Mac 用）につないで、ショートカットと同じ「Refresh All Apps」を実行しました。同じ事を、SideStore の通信の部品だけでも試しています。両方を合わせた「届いた回数 / 試した回数」です。
 
 | SideStore の状態 | Device IP | 公式 | この版 |
 |---|---|---|---|
 | 起動した直後 | 空 | 0 / 6 | 6 / 6 |
-| 起動した直後 | 10.7.0.1 | 4 / 4 | 4 / 4 |
+| 起動した直後 | 10.7.0.1 | 3 / 4 | 4 / 4 |
 | 裏で眠った後 | 空 | 0 / 6 | 6 / 6 |
 | 裏で眠った後 | 10.7.0.1 | 0 / 4 | 4 / 4 |
 | 返事が 0.7 秒遅れた時（部品だけ） | 両方 | 0 / 6 | 6 / 6 |
 
-- この版は、どれも 10 秒以内に届きました。
-- Wi-Fi がない時、この版は「There is no Wi-Fi, so no apps were refreshed.」と答えて終わりました。
+- この版は、どれも 7 秒以内に届きました。
+- Wi-Fi がない時、公式はエラーで止まり、この版は「There is no Wi-Fi, so no apps were refreshed.」と答えて終わりました。
 - VPN がつながる時の最初のやりとり（握手）だけを 50 回続けると、この版は 50 回とも一度で返事をしました（公式は 11 回目に返事をしませんでした）。
 
 **公式の IPA との違い**：ファイルの数、権限、つないでいるライブラリ、対応する iOS は公式と同じでした。違うのは、直した所と、組み立てた日時や Mac の版などの記録だけです。

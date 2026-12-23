@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 60
     env:
       # Exactly the version of the official IPA, so that SideStore sees no update in either direction
-      VERSION: 0.7.0-20260911.328+6032424a
+      MARKETING_VERSION: 0.7.0-20260911.328+6032424a
       OFFICIAL_SHA256: e334f86e6ceeab2e0d886c07611246533f474bb18838cf13ebc09ed1f0d622b5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,20 +105,20 @@ jobs:
         run: |
           brew install ldid xcbeautify
           sudo xcode-select -s /Applications/Xcode_26.2.app
-          python3 scripts/ci/workflow.py set-marketing-version "$VERSION"
+          python3 scripts/ci/workflow.py set-marketing-version "$MARKETING_VERSION"
           python3 scripts/ci/workflow.py build
           if git diff -- '*Package.resolved' | grep '^[+-].*revision'; then exit 1; fi # other dependencies
       - name: Compare with the official IPA
         run: |
           curl -sSfL -o official.ipa https://github.com/SideStore/SideStore/releases/download/0.7.0-alpha/SideStore.ipa
           echo "$OFFICIAL_SHA256  official.ipa" | shasum -a 256 -c
-          scripts/compare.sh official.ipa upstream/SideStore/SideStore.ipa
-          shasum -a 256 upstream/SideStore/SideStore.ipa source.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          mv upstream/SideStore/SideStore.ipa .
+          scripts/compare.sh official.ipa SideStore.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SideStore
           path: |
-            upstream/SideStore/SideStore.ipa
+            SideStore.ipa
             source.tar.gz
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -126,3 +126,22 @@ jobs:
           name: build-logs
           path: upstream/SideStore/build/logs
           if-no-files-found: ignore
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [auto_refresh, ipa]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: SideStore
+      - run: |
+          sha256sum SideStore.ipa source.tar.gz | tee SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag \
+            --title "SideStore 0.7.0-alpha + auto refresh fix ($GITHUB_REF_NAME)" \
+            --notes "入れ方は [README](https://github.com/$GITHUB_REPOSITORY#readme) にあります。source.tar.gz は、直しを当てたソース一式です。" \
+            SideStore.ipa source.tar.gz SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -12,10 +12,6 @@ log=$sources/auto-refresh-$version.log
 
 export TESTS_FOLDER=$tests DEVICE_PORT=47152 WIREGUARD_CONF=$sources/SideStore/SideStore.conf
 
-swift_test() {
-  swift "$@" --package-path "$minimuxer" $([ "$version" = patched ] && echo "-Xswiftc -DPATCHED")
-}
-
 # The official em_proxy complains about a dead socket without a pause
 without_flood() {
   grep --line-buffered -v -e 'set UDP timeout.*}$' -e '^Rebinding to socket$'
@@ -23,13 +19,17 @@ without_flood() {
 
 run_test() {
   echo "::group::$version, $1, Device IP '$DEVICE_IP'"
-  swift_test test --skip-build --filter "AutoRefreshTests/$1" 2>&1 | without_flood | tee -a "$log" || true
+  xcrun xctest -XCTest "MinimuxerTests.AutoRefreshTests/$1" \
+    "$sources/build/Build/Products/Debug/MinimuxerTests.xctest" 2>&1 | without_flood | tee -a "$log" || true
   echo "::endgroup::"
 }
 
 clang -o "$tests/killsock" "$tests/killsock.c"
 cp "$tests/AutoRefreshTests.swift" "$minimuxer/Tests/"
-swift_test build --build-tests
+# idevice and libimobiledevice define the same functions. They link only when dead code is stripped, as in the app
+(cd "$minimuxer" && xcodebuild build-for-testing -quiet -scheme Minimuxer \
+  -destination platform=macOS,arch=arm64 -derivedDataPath "$sources/build" \
+  DEAD_CODE_STRIPPING=YES OTHER_SWIFT_FLAGS="\$(inherited)$([ "$version" = patched ] && echo ' -DPATCHED')")
 
 python3 "$tests/device.py" $DEVICE_PORT &
 device=$!
